@@ -2,9 +2,32 @@ import Link from "next/link";
 import type { Account } from "@/lib/data";
 import type { Obligation } from "@/db/schema";
 import { money } from "@/lib/money";
-import { fmtDate, relativeDue } from "@/lib/dates";
-import { expectedTotal, totalPeriods } from "@/lib/schedule";
-import { Badge, ChargeStatusBadge, DirectionBadge, Empty, FREQ_LABEL, KIND_LABEL, Progress, STATUS_LABEL } from "./ui";
+import { countdown, fmtDate, relativeDue } from "@/lib/dates";
+import { expectedTotal, frequencyText, nextScheduled, totalPeriods } from "@/lib/schedule";
+import { Badge, ChargeStatusBadge, DirectionBadge, Empty, KIND_LABEL, Progress, STATUS_LABEL } from "./ui";
+
+type Ledger = Account["ledger"];
+type ChargeRow = Account["charges"][number];
+
+/**
+ * Próximo cobro según el calendario de la obligación, saltando los periodos que
+ * ya se cubrieron por adelantado.
+ */
+export function nextChargeFor(o: Obligation, charges: ChargeRow[], ledger: Ledger, today: string) {
+  const paidPeriods = new Set(
+    charges
+      .filter((c) => c.obligationId === o.id && c.kind === "regular" && c.periodNumber != null)
+      .filter((c) => (ledger.charges.get(c.id)?.remaining ?? 1) === 0)
+      .map((c) => c.periodNumber),
+  );
+  return nextScheduled(o, today, (n) => paidPeriods.has(n));
+}
+
+/** "Próximo cobro" / "Próximo pago a ti" / "Próximo pago" según quién paga a quién. */
+export function nextLabel(direction: Obligation["direction"], perspective: "admin" | "participant") {
+  if (direction === "receivable") return perspective === "participant" ? "Tu próximo pago" : "Próximo cobro";
+  return perspective === "participant" ? "Próximo pago a ti" : "Próximo pago";
+}
 
 /** Tarjetas de progreso por obligación (x de N pagos). */
 export function ObligationProgress({
@@ -43,6 +66,7 @@ function ObligationCard({
   const total = expectedTotal(o);
   const paidCount = st?.regularPaid ?? 0;
   const [statusLabel, statusTone] = STATUS_LABEL[o.status];
+  const next = nextChargeFor(o, acc.charges, acc.ledger, acc.today);
   // Desde la vista del participante, "receivable" significa "tú debes"
   const dirBadge =
     perspective === "participant" ? (
@@ -67,10 +91,24 @@ function ObligationCard({
         {o.status !== "active" && <Badge tone={statusTone}>{statusLabel}</Badge>}
       </div>
       <div className="mt-0.5 text-xs text-slate-500">
-        {KIND_LABEL[o.kind]} · {FREQ_LABEL[o.frequency]}
+        {KIND_LABEL[o.kind]}
         {o.amountPerPeriodCents ? ` · ${money(o.amountPerPeriodCents)} c/u` : ""}
         {total != null ? ` · total ${money(total)}` : ""}
       </div>
+      <div className="mt-1 text-xs text-slate-600">🗓 {frequencyText(o)}</div>
+      {next && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs ring-1 ring-slate-100">
+          <span>
+            {nextLabel(o.direction, perspective)}: <strong>{fmtDate(next.due)}</strong>
+            <span className="text-slate-500">
+              {" "}
+              · {countdown(next.due, acc.today)}
+              {periods && periods > 1 ? ` · pago ${next.n} de ${periods}` : ""}
+            </span>
+          </span>
+          <span className="num font-semibold">{money(next.amount)}</span>
+        </div>
+      )}
       {periods ? (
         <div className="mt-3 space-y-1">
           <div className="flex justify-between text-xs">

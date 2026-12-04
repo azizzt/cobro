@@ -5,9 +5,9 @@ import { requireParticipant } from "@/lib/auth";
 import { loadParticipantAccount } from "@/lib/data";
 import { getSettings } from "@/lib/settings";
 import { centsToInput, money } from "@/lib/money";
-import { addDays, fmtDate, fmtDateTime, relativeDue, todayISO } from "@/lib/dates";
+import { addDays, countdown, fmtDate, fmtDateTime, relativeDue, todayISO } from "@/lib/dates";
 import { Badge, Card, Empty, Field, Flash, METHOD_LABEL, PAYMENT_STATUS, REMINDER_TYPE } from "@/components/ui";
-import { ObligationProgress, StatementTable } from "@/components/account";
+import { ObligationProgress, StatementTable, nextChargeFor } from "@/components/account";
 import { CopyButton, EvidenceInput, SubmitButton } from "@/components/client";
 import { acknowledgeAll, acknowledgeReminder, confirmReceived, portalLogout, submitPayment } from "./actions";
 
@@ -43,6 +43,11 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const toConfirm = acc.payments.filter((x) => x.direction === "payable" && x.status === "approved" && !x.participantConfirmedAt && x.method !== "offset");
   const receivableObs = acc.obligations.filter((o) => o.direction === "receivable" && o.status !== "cancelled");
   const hasPayable = acc.obligations.some((o) => o.direction === "payable");
+  // Próximo cobro programado (aunque hoy esté al corriente)
+  const upcoming = receivableObs
+    .map((o) => ({ o, next: nextChargeFor(o, acc.charges, ledger, today) }))
+    .filter((x) => x.next)
+    .sort((a, b) => (a.next!.due < b.next!.due ? -1 : 1))[0];
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6">
@@ -115,6 +120,12 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
             <div className="mt-1 text-lg font-semibold">¡Estás al corriente!</div>
             {ledger.receivable.credit > 0 && (
               <p className="mt-1 text-sm text-emerald-700">Tienes {money(ledger.receivable.credit)} a tu favor para próximos pagos.</p>
+            )}
+            {upcoming?.next && (
+              <p className="mt-2 text-sm text-slate-600">
+                Tu próximo pago: {upcoming.o.title} · <strong className="num">{money(upcoming.next.amount)}</strong> el{" "}
+                {fmtDate(upcoming.next.due)} ({countdown(upcoming.next.due, today)})
+              </p>
             )}
           </>
         )}

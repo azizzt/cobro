@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeLedger, type LedgerCharge, type LedgerPayment } from "@/lib/ledger";
-import { amountFor, dueDateFor, periodsDueUntil, expectedTotal } from "@/lib/schedule";
-import { addMonths, diffDays } from "@/lib/dates";
+import { amountFor, dueDateFor, periodsDueUntil, expectedTotal, nextScheduled, frequencyText } from "@/lib/schedule";
+import { addMonths, diffDays, countdown } from "@/lib/dates";
 import { parseMoney } from "@/lib/money";
 
 const ch = (id: number, due: string, amount: number, extra: Partial<LedgerCharge> = {}): LedgerCharge => ({
@@ -81,5 +81,47 @@ describe("schedule", () => {
     expect(diffDays("2026-01-01", "2026-03-01")).toBe(59);
     expect(parseMoney("1,299.5")).toBe(129950);
     expect(Number.isNaN(parseMoney("abc"))).toBe(true);
+  });
+});
+
+describe("próximo cobro y frecuencia", () => {
+  const base = {
+    frequency: "monthly" as const, startDate: "2026-01-15", endDate: null, periodsTotal: null,
+    totalAmountCents: null, amountPerPeriodCents: 15900, status: "active" as const,
+  };
+
+  it("da el siguiente periodo con fecha >= hoy", () => {
+    expect(nextScheduled(base, "2026-12-04")).toEqual({ n: 12, due: "2026-12-15", amount: 15900 });
+    expect(nextScheduled(base, "2026-12-15")?.due).toBe("2026-12-15");
+    expect(nextScheduled(base, "2026-12-16")?.due).toBe("2027-01-15");
+  });
+
+  it("salta periodos ya pagados por adelantado", () => {
+    expect(nextScheduled(base, "2026-12-04", (n) => n === 12)?.due).toBe("2027-01-15");
+  });
+
+  it("MSI: monto del último periodo lleva el residuo", () => {
+    const msi = { ...base, periodsTotal: 3, totalAmountCents: 1000, amountPerPeriodCents: null, startDate: "2026-11-01" };
+    expect(nextScheduled(msi, "2026-12-20")).toEqual({ n: 3, due: "2027-01-01", amount: 334 });
+  });
+
+  it("null si terminó, está pausada o pasó la fecha fin", () => {
+    expect(nextScheduled({ ...base, periodsTotal: 3 }, "2026-05-01")).toBeNull();
+    expect(nextScheduled({ ...base, status: "paused" }, "2026-02-01")).toBeNull();
+    expect(nextScheduled({ ...base, endDate: "2026-06-30" }, "2026-07-01")).toBeNull();
+  });
+
+  it("describe la frecuencia", () => {
+    expect(frequencyText(base)).toBe("Cada mes, el día 15");
+    expect(frequencyText({ frequency: "weekly", startDate: "2026-12-07" })).toBe("Cada semana, los lunes");
+    expect(frequencyText({ frequency: "biweekly", startDate: "2026-12-05" })).toBe("Cada 2 semanas, los sábados");
+    expect(frequencyText({ frequency: "once", startDate: "2026-12-05" })).toBe("Pago único");
+  });
+
+  it("cuenta regresiva", () => {
+    expect(countdown("2026-12-04", "2026-12-04")).toBe("hoy");
+    expect(countdown("2026-12-05", "2026-12-04")).toBe("mañana");
+    expect(countdown("2026-12-15", "2026-12-04")).toBe("en 11 días");
+    expect(countdown("2027-01-15", "2026-12-04")).toBe("en 42 días (~6 semanas)");
   });
 });

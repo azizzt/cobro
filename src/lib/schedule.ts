@@ -1,4 +1,4 @@
-import { addDays, addMonths } from "./dates";
+import { addDays, addMonths, weekdayName } from "./dates";
 import type { Obligation } from "@/db/schema";
 
 type ScheduleInput = Pick<
@@ -58,4 +58,47 @@ export function expectedTotal(o: ScheduleInput): number | null {
   if (!periods) return null;
   if (o.totalAmountCents != null) return o.totalAmountCents;
   return (o.amountPerPeriodCents ?? 0) * periods;
+}
+
+type NextInput = ScheduleInput & Pick<Obligation, "status">;
+
+/**
+ * Siguiente cobro programado con fecha >= hoy. `paid(n)` permite saltar periodos
+ * que ya se pagaron por adelantado. null si la obligación no está activa o ya no
+ * tiene más periodos.
+ */
+export function nextScheduled(
+  o: NextInput,
+  today: string,
+  paid: (n: number) => boolean = () => false,
+): { n: number; due: string; amount: number } | null {
+  if (o.status !== "active") return null;
+  const max = totalPeriods(o) ?? Infinity;
+  for (let n = 1; n <= max && n <= 1000; n++) {
+    const due = dueDateFor(o, n);
+    if (o.endDate && due > o.endDate) return null;
+    if (due >= today && !paid(n)) return { n, due, amount: amountFor(o, n) };
+  }
+  return null;
+}
+
+/** Texto de "cada cuánto se paga": "Cada mes, el día 15", "Cada semana, los lunes"… */
+export function frequencyText(o: Pick<Obligation, "frequency" | "startDate">): string {
+  const day = Number(o.startDate.slice(8, 10));
+  const wd = weekdayName(o.startDate);
+  switch (o.frequency) {
+    case "monthly":
+      return day >= 29 ? `Cada mes, el día ${day} (o el último día del mes)` : `Cada mes, el día ${day}`;
+    case "biweekly":
+      return `Cada 2 semanas, los ${plural(wd)}`;
+    case "weekly":
+      return `Cada semana, los ${plural(wd)}`;
+    case "once":
+      return "Pago único";
+  }
+}
+
+/** "sábado" → "sábados"; "lunes" se queda igual. */
+function plural(wd: string): string {
+  return wd.endsWith("s") ? wd : `${wd}s`;
 }

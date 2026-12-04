@@ -3,8 +3,9 @@ import { desc } from "drizzle-orm";
 import { db, t } from "@/db";
 import { loadAllLedgers } from "@/lib/data";
 import { money } from "@/lib/money";
-import { relativeDue } from "@/lib/dates";
-import { expectedTotal, totalPeriods } from "@/lib/schedule";
+import { countdown, fmtDate, relativeDue } from "@/lib/dates";
+import { expectedTotal, frequencyText, totalPeriods } from "@/lib/schedule";
+import { nextChargeFor } from "@/components/account";
 import { Badge, Card, DirectionBadge, Empty, Flash, KIND_LABEL, PageHeader, Progress, STATUS_LABEL } from "@/components/ui";
 
 const FILTERS = [
@@ -22,7 +23,7 @@ export default async function ObligationsPage({
 }) {
   const sp = await searchParams;
   const f = sp.f ?? "active";
-  const [{ participants, ledgers, today }, obligations] = await Promise.all([
+  const [{ participants, charges, ledgers, today }, obligations] = await Promise.all([
     loadAllLedgers(),
     db.select().from(t.obligations).orderBy(desc(t.obligations.id)),
   ]);
@@ -78,6 +79,8 @@ export default async function ObligationsPage({
                   const st = ledgers.get(o.participantId)?.obligations.get(o.id);
                   const periods = totalPeriods(o);
                   const [sl, stone] = STATUS_LABEL[o.status];
+                  const ledger = ledgers.get(o.participantId);
+                  const next = ledger ? nextChargeFor(o, charges, ledger, today) : null;
                   return (
                     <tr key={o.id}>
                       <td>
@@ -99,6 +102,7 @@ export default async function ObligationsPage({
                         <div className="text-slate-400">
                           {o.amountPerPeriodCents ? money(o.amountPerPeriodCents) : money(expectedTotal(o))}
                         </div>
+                        <div className="text-slate-400">{frequencyText(o)}</div>
                       </td>
                       <td>
                         {periods ? (
@@ -113,7 +117,21 @@ export default async function ObligationsPage({
                         )}
                       </td>
                       <td className={`num text-right ${st?.overdue ? "text-rose-700" : ""}`}>{money(st?.outstanding ?? 0)}</td>
-                      <td className="text-xs text-slate-500">{st?.nextDue ? relativeDue(st.nextDue, today) : "—"}</td>
+                      <td className="whitespace-nowrap text-xs text-slate-500">
+                        {st?.overdue && st.nextDue ? (
+                          <div className="text-rose-700">{relativeDue(st.nextDue, today)}</div>
+                        ) : null}
+                        {next ? (
+                          <>
+                            <div className="text-slate-700">
+                              {fmtDate(next.due)} · <span className="num">{money(next.amount)}</span>
+                            </div>
+                            <div>{countdown(next.due, today)}</div>
+                          </>
+                        ) : (
+                          !st?.overdue && "—"
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

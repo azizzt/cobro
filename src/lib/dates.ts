@@ -79,3 +79,24 @@ export function relativeDue(due: string, today: string): string {
   if (n === -1) return "venció ayer";
   return `venció hace ${-n} días`;
 }
+
+const weekdayFmt = new Intl.DateTimeFormat("es-MX", { weekday: "long", timeZone: "UTC" });
+
+/** "2026-12-07" → "lunes" */
+export function weekdayName(iso: string): string {
+  const [y, m, d] = parts(iso);
+  return weekdayFmt.format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** Cuenta regresiva: "hoy", "mañana", "en 5 días", "en 3 semanas", "en 2 meses". */
+export function countdown(due: string, today: string): string {
+  const n = diffDays(today, due);
+  if (n <= 0) return "hoy";
+  if (n === 1) return "mañana";
+  if (n < 14) return `en ${n} días`;
+  if (n < 60) {
+    const w = Math.round(n / 7);
+    return `en ${n} días (~${w} semanas)`;
+  }
+  return `en ${n} días (~${Math.round(n / 30)} meses)`;
+}

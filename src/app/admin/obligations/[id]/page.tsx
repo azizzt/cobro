@@ -5,7 +5,7 @@ import { db, t } from "@/db";
 import { loadParticipantAccount } from "@/lib/data";
 import { centsToInput, money } from "@/lib/money";
 import { fmtDate, todayISO } from "@/lib/dates";
-import { amountFor, dueDateFor, expectedTotal, totalPeriods } from "@/lib/schedule";
+import { amountFor, dueDateFor, expectedTotal, frequencyText, totalPeriods } from "@/lib/schedule";
 import {
   Badge,
   Card,
@@ -13,7 +13,6 @@ import {
   DirectionBadge,
   Field,
   Flash,
-  FREQ_LABEL,
   KIND_LABEL,
   PageHeader,
   Progress,
@@ -70,7 +69,7 @@ export default async function ObligationDetail({
             <Link href={`/admin/participants/${o.participantId}`} className="font-medium text-brand-600 hover:underline">
               {person?.name}
             </Link>
-            · {KIND_LABEL[o.kind]} · {FREQ_LABEL[o.frequency]} <DirectionBadge direction={o.direction} />
+            · {KIND_LABEL[o.kind]} · {frequencyText(o)} <DirectionBadge direction={o.direction} />
             <Badge tone={stone}>{sl}</Badge>
           </span>
         }
