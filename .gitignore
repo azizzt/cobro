@@ -43,3 +43,6 @@ next-env.d.ts
 # base de datos local (PGlite)
 /.data
 .neon
+
+# Vercel CLI (proyecto vinculado)
+.vercel

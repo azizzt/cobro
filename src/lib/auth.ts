@@ -100,6 +100,11 @@ export async function requireParticipant() {
   return p;
 }
 
+/** Cierra solo la sesión del participante (no la del administrador). */
+export async function clearParticipantSession() {
+  (await cookies()).delete(PART_COOKIE);
+}
+
 export async function clearSessions() {
   const c = await cookies();
   c.delete(ADMIN_COOKIE);

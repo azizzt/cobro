@@ -3,7 +3,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, t } from "@/db";
-import { clearSessions, requireParticipant } from "@/lib/auth";
+import { clearParticipantSession, requireParticipant } from "@/lib/auth";
 import { FormError, cents, flash, int, isoDate, saveEvidence, str } from "@/lib/forms";
 import { audit } from "@/lib/audit";
 import { todayISO } from "@/lib/dates";
@@ -85,6 +85,6 @@ export async function confirmReceived(paymentId: number) {
 }
 
 export async function portalLogout() {
-  await clearSessions();
+  await clearParticipantSession();
   redirect("/");
 }
